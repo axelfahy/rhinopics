@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """Entry point of the rhinopics cli."""
 
-import datetime
-import os
+from __future__ import annotations
+
 import pathlib
+import re
 
 import click
 import click_pathlib
@@ -12,8 +13,34 @@ from tqdm import tqdm
 from .rhinobuilder import RhinoBuilder
 
 
+def _select_files(directory, extensions, regex):
+    """Filter supported files before reading metadata or sizing the counter."""
+    try:
+        pattern = re.compile(regex) if regex is not None else None
+    except (re.error, OverflowError) as exc:
+        raise click.BadParameter(str(exc), param_hint="'--regex'") from exc
+
+    allowed = RhinoBuilder.IMG_EXTS | RhinoBuilder.VIDEO_EXTS
+    if extensions:
+        allowed &= {f".{ext.lstrip('.').lower()}" for ext in extensions}
+
+    return [
+        path
+        for path in directory.iterdir()
+        if path.suffix.lower() in allowed
+        and (pattern is None or pattern.search(path.name))
+        and path.is_file()
+    ]
+
+
+def _date_key(rhino):
+    """Sort files without a date after all dated files."""
+    date = rhino.get_date(full=True)
+    return date == "NoDateFound", date
+
+
 @click.command()
-@click.argument("keyword", type=str, default=str(os.path.basename(os.getcwd())))
+@click.argument("keyword", type=str, default=pathlib.Path.cwd().name)
 @click.option(
     "--directory",
     "-d",
@@ -37,51 +64,42 @@ from .rhinobuilder import RhinoBuilder
     show_default=True,
     help="Modify the extension to lowercase.",
 )
-def main(keyword: str, directory: pathlib.PosixPath, backup: bool, lowercase: bool):
-    """Rename all pictures in a directory with a common keyword.
+@click.option(
+    "--extension",
+    "-e",
+    "extensions",
+    multiple=True,
+    metavar="EXT",
+    help="Select an extension (e.g. jpg or .JPG). Repeat to include more extensions.",
+)
+@click.option(
+    "--regex",
+    metavar="PATTERN",
+    help="Search filenames, including the extension, with a regular expression.",
+)
+def main(
+    keyword: str,
+    directory: pathlib.Path,
+    backup: bool,
+    lowercase: bool,
+    extensions: tuple[str, ...],
+    regex: str | None,
+):
+    """Rename selected pictures and videos in a directory with a common keyword.
 
-    The date from the metadata of the pictures is retrieved and concanated
-    to the keyword, followed by a counter to distinguish pictures taken the same day.
+    The new name combines KEYWORD (by default, the current folder name), the
+    date from the file's metadata and a counter, e.g. mykeyword_20190621_001.jpg.
 
-    Parameters
-    ----------
-    keyword : str
-        Common keyword to use when renaming the pictures.
-        The default value is the name of the current folder.
-    directory : str, default './'
-        Directory containing the pictures to rename, default is the current directory.
-    backup : bool, default False
-        If flag is present, copy the pictures instead of renaming them.
-
-    Examples
-    --------
-    $ rhinopics mykeyword
-    -> mykeyword_20190621_001
+    By default all supported files are selected. If you specify both
+    --extension and --regex, files must match both filters.
     """
-    paths = list(directory.glob("*"))
+    paths = _select_files(directory, extensions, regex)
     nb_digits = len(str(len(paths)))
     builder = RhinoBuilder(nb_digits, keyword, backup, lowercase)
 
-    # First pass to get the dates.
-    paths_with_dates = []
-
-    try:
-        for path in paths:
-            date = builder.factory(path).get_date(full=True)
-            if date == "NoDateFound":
-                date = datetime.datetime.max
-            paths_with_dates.append((path, date))
-    except AttributeError:
-        print(f"Cannot handle file: {path}.")
-
-    paths_sorted = [i[0] for i in sorted(paths_with_dates, key=lambda x: x[1])]
-
-    with tqdm(total=len(paths_sorted)) as pbar:
-        for path in paths_sorted:
-            rhino = builder.factory(path)
-            if rhino is not None:
-                rhino.rename()
-            pbar.update()
+    files = [builder.factory(path) for path in paths]
+    for rhino in tqdm(sorted(files, key=_date_key)):
+        rhino.rename()
 
 
 if __name__ == "__main__":

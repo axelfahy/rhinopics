@@ -24,8 +24,25 @@ A number is added at the end in chronological order, the number of digits depend
 pip install rhinopics
 ```
 
-## Usage example
-Examples are available in the docstrings of the functions. Official documentation will soon come out, or not.
+## Usage examples
+
+By default, `rhinopics trip` renames all supported pictures and videos in the
+current directory. Use `--backup` to keep the originals.
+
+```sh
+# Select JPG and JPEG files, regardless of case or a leading dot.
+rhinopics trip -e jpg --extension .jpeg
+
+# Select files whose names start with IMG_ followed by four digits.
+rhinopics trip --regex '^IMG_[0-9]{4}'
+
+# Copy only matching JPG files and leave the originals in place.
+rhinopics trip --backup -e jpg --regex '^IMG_'
+```
+
+`--regex` searches the filename including its extension, without the directory
+path. When both filters are supplied, files must match the regular expression
+and one of the requested extensions. Only selected files count towards numbering.
 
 ## Development setup
 
