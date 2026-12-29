@@ -25,6 +25,12 @@ pip install rhinopics
 ```
 
 ## Usage example
+By default, numbering continues across dates. Use `rhinopics trip --reset-daily`
+to restart at 1 for each day. For example, three photos taken over two days
+become `trip_20190810_1.jpg`, `trip_20190810_2.jpg` and `trip_20190811_1.jpg`.
+Files without a date form a separate group at the end. Pictures and videos
+keep their independent counters.
+
 Examples are available in the docstrings of the functions. Official documentation will soon come out, or not.
 
 ## Development setup
