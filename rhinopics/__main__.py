@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """Entry point of the rhinopics cli."""
 
-import datetime
 import os
 import pathlib
 
@@ -37,7 +36,18 @@ from .rhinobuilder import RhinoBuilder
     show_default=True,
     help="Modify the extension to lowercase.",
 )
-def main(keyword: str, directory: pathlib.PosixPath, backup: bool, lowercase: bool):
+@click.option(
+    "--reset-daily",
+    is_flag=True,
+    help="Restart numbering at 1 for each capture date.",
+)
+def main(
+    keyword: str,
+    directory: pathlib.PosixPath,
+    backup: bool,
+    lowercase: bool,
+    reset_daily: bool,
+):
     """Rename all pictures in a directory with a common keyword.
 
     The date from the metadata of the pictures is retrieved and concanated
@@ -52,6 +62,8 @@ def main(keyword: str, directory: pathlib.PosixPath, backup: bool, lowercase: bo
         Directory containing the pictures to rename, default is the current directory.
     backup : bool, default False
         If flag is present, copy the pictures instead of renaming them.
+    reset_daily : bool, default False
+        If set, start a new counter for each date.
 
     Examples
     --------
@@ -65,23 +77,22 @@ def main(keyword: str, directory: pathlib.PosixPath, backup: bool, lowercase: bo
     # First pass to get the dates.
     paths_with_dates = []
 
-    try:
-        for path in paths:
-            date = builder.factory(path).get_date(full=True)
-            if date == "NoDateFound":
-                date = datetime.datetime.max
-            paths_with_dates.append((path, date))
-    except AttributeError:
-        print(f"Cannot handle file: {path}.")
+    for path in paths:
+        rhino = builder.factory(path)
+        if rhino is None:
+            print(f"Cannot handle file: {path}.")
+            continue
+        paths_with_dates.append((rhino, rhino.get_date(full=True)))
 
-    paths_sorted = [i[0] for i in sorted(paths_with_dates, key=lambda x: x[1])]
-
-    with tqdm(total=len(paths_sorted)) as pbar:
-        for path in paths_sorted:
-            rhino = builder.factory(path)
-            if rhino is not None:
-                rhino.rename()
-            pbar.update()
+    # Both file types return YYYYMMDD HHMMSS. NoDateFound sorts after digits.
+    paths_with_dates.sort(key=lambda item: item[1])
+    previous_day = None
+    for rhino, date in tqdm(paths_with_dates):
+        day = date.partition(" ")[0]
+        if reset_daily and day != previous_day:
+            builder.reset_counters()
+            previous_day = day
+        rhino.rename()
 
 
 if __name__ == "__main__":

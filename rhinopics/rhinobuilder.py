@@ -21,6 +21,12 @@ class RhinoBuilder:
         self.backup = backup
         self.lowercase = lowercase
 
+    @staticmethod
+    def reset_counters():
+        """Start a new sequence for each media type."""
+        Rhinopic.counter = 1
+        Rhinovid.counter = 1
+
     def factory(self, path):
         """
         Factory method to create the object.
